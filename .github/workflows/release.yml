@@ -4,6 +4,13 @@ on:
   push:
     tags:
       - 'v*.*.*'
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: Which part of the version to raise
+        type: choice
+        options: [patch, minor, major]
+        default: patch
 
 permissions:
   contents: write
@@ -13,10 +20,31 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
 
       - name: Parse version
         id: ver
-        run: echo "version=${GITHUB_REF_NAME#v}" >> $GITHUB_OUTPUT
+        env:
+          BUMP: ${{ inputs.bump }}
+        run: |
+          # "Run workflow" raises the last version by the part chosen and tags it; a pushed tag is used as it is
+          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
+            last=$(git tag --list 'v*.*.*' --sort=-v:refname | head -1)
+            IFS=. read -r major minor patch <<< "${last:-v0.0.0}"
+            major=${major#v}
+            case "$BUMP" in
+              major) major=$((major + 1)); minor=0; patch=0 ;;
+              minor) minor=$((minor + 1)); patch=0 ;;
+              *) patch=$((patch + 1)) ;;
+            esac
+            tag="v$major.$minor.$patch"
+            git tag "$tag" && git push origin "$tag"
+          else
+            tag="$GITHUB_REF_NAME"
+          fi
+          echo "RELEASE_TAG=$tag" >> "$GITHUB_ENV"
+          echo "version=${tag#v}" >> $GITHUB_OUTPUT
 
       - name: Bump version in yml
         run: |
@@ -41,15 +69,15 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          NOTES="Release $GITHUB_REF_NAME"
-          gh release delete "$GITHUB_REF_NAME" --yes 2>/dev/null || true
-          gh release create "$GITHUB_REF_NAME" stashAutoRater.zip --title "$GITHUB_REF_NAME" --notes "$NOTES"
+          NOTES="Release $RELEASE_TAG"
+          gh release delete "$RELEASE_TAG" --yes 2>/dev/null || true
+          gh release create "$RELEASE_TAG" stashAutoRater.zip --title "$RELEASE_TAG" --notes "$NOTES"
 
       - name: Update pages index
         env:
           VERSION: ${{ steps.ver.outputs.version }}
           HASH: ${{ steps.sha.outputs.hash }}
-          TAG: ${{ github.ref_name }}
+          TAG: ${{ env.RELEASE_TAG }}
           CODEBERG_TOKEN: ${{ secrets.CODEBERG_TOKEN }}
         run: |
           git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
