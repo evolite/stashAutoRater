@@ -6,6 +6,15 @@ import unittest
 import pending
 
 
+class ManifestTest(unittest.TestCase):
+    def test_the_plugin_file_declares_what_the_code_needs(self):
+        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "stashAutoRater.yml")) as handle:
+            text = handle.read()
+        for line in ("name: Stash Auto Rater", "version: ", "stashAutoRater.py", "- name: " + pending.TASK,
+                     "mode: rateChanged", "delay_minutes:", "Scene.Update.Post"):
+            self.assertIn(line, text)
+
+
 class PendingTest(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
