@@ -1,0 +1,3 @@
+pending.json*
+*.lock
+__pycache__/

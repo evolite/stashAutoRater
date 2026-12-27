@@ -6,6 +6,8 @@ import sys
 from stashapi import log
 from stashapi.stashapp import StashInterface
 
+import pending
+
 CONFIDENCE = 10
 O_BOOST = 0        # additive boost per log(1 + o_count); configurable in Stash plugin settings
 PLAY_BOOST = 0     # additive boost per log(1 + total_play_count); configurable
@@ -17,6 +19,8 @@ RATE_PERFORMERS = True
 RATE_STUDIOS    = True
 RATE_GROUPS     = True
 RATE_GALLERIES  = True
+
+DELAY_MINUTES = 10  # quiet time after the last change before rating; 0 rates at once
 
 MAX_GROUP_DEPTH = 4  # levels of sub_groups to include when rating a group
 
@@ -553,7 +557,56 @@ def _handle_hook(hook_ctx, global_mean):
         rate_entities_from_image(entity_id, global_mean)
 
 
+def process_pending(global_mean):
+    """Rate everything touched since the last run, each entity once."""
+    items = pending.take()
+    try:
+        _rate_items(items, global_mean)
+    except BaseException:
+        pending.add(items, DELAY_MINUTES * 60)
+        raise
+
+
+def _rate_items(items, global_mean):
+    performers, studios, groups, galleries = {}, {}, {}, {}
+    singles = {
+        "Performer": (FIND_PERFORMER, "findPerformer", performers),
+        "Studio": (FIND_STUDIO, "findStudio", studios),
+        "Group": (FIND_GROUP, "findGroup", groups),
+        "Gallery": (FIND_GALLERY, "findGallery", galleries),
+    }
+    for kind, entity_id in items:
+        if kind in singles:
+            query, name, found = singles[kind]
+            entity = graphql(query, {"id": entity_id}).get(name)
+            if entity:
+                found[entity["id"]] = entity
+            continue
+        query, name = (FIND_SCENE_CONTEXT, "findScene") if kind == "Scene" else (FIND_IMAGE_CONTEXT, "findImage")
+        context = graphql(query, {"id": entity_id}).get(name) or {}
+        performers.update({p["id"]: p for p in context.get("performers", [])})
+        if context.get("studio"):
+            studios[context["studio"]["id"]] = context["studio"]
+        groups.update({g["group"]["id"]: g["group"] for g in context.get("groups", [])})
+        galleries.update({g["id"]: g for g in context.get("galleries", [])})
+    log.info(f"{len(items)} changes: {len(performers)} performers, {len(studios)} studios, "
+             f"{len(groups)} groups, {len(galleries)} galleries to check.")
+    if RATE_PERFORMERS:
+        _rate_performers_list(performers.values(), global_mean)
+    if RATE_STUDIOS:
+        for studio in studios.values():
+            _rate_studio(studio, global_mean)
+    if RATE_GROUPS:
+        _rate_groups_list(groups.values(), global_mean)
+    if RATE_GALLERIES:
+        _rate_galleries_list(galleries.values(), global_mean)
+
+
 def _handle_mode(mode, global_mean):
+    if mode == "rateChanged":
+        process_pending(global_mean)
+        log.info(MSG_DONE)
+        return True
     if mode == "rateAll":
         if RATE_PERFORMERS: rate_all_performers(global_mean)
         if RATE_STUDIOS:    rate_all_studios(global_mean)
@@ -594,6 +647,7 @@ def main():
 
     global O_BOOST, PLAY_BOOST, WATCH_BOOST, FAVORITE_BOOST, TAG_BOOST
     global RATE_PERFORMERS, RATE_STUDIOS, RATE_GROUPS, RATE_GALLERIES
+    global DELAY_MINUTES
 
     ps = stash.get_configuration().get("plugins", {}).get("stashAutoRater", {})
 
@@ -608,13 +662,24 @@ def main():
     FAVORITE_BOOST = parse_boost(ps.get("favorite_boost"), "favorite_boost", FAVORITE_BOOST)
     TAG_BOOST      = parse_boost(ps.get("tag_boost"),      "tag_boost",      TAG_BOOST)
 
-    global_mean = get_global_mean()
+    DELAY_MINUTES  = parse_boost(ps.get("delay_minutes"),  "delay_minutes",  DELAY_MINUTES)
+
     mode = payload.get("args", {}).get("mode")
+    hook = payload.get("args", {}).get("hookContext", {})
+    kind = hook.get("type", "").split(".")[0]
+
+    # A change only gets noted here; the rating runs when things have been quiet.
+    if not mode and DELAY_MINUTES > 0 and kind and hook.get("id"):
+        pending.add([(kind, str(hook["id"]))], DELAY_MINUTES * 60)
+        pending.start_waiter(payload["server_connection"])
+        return
+
+    global_mean = get_global_mean()
 
     if _handle_mode(mode, global_mean):
         return
 
-    _handle_hook(payload.get("args", {}).get("hookContext", {}), global_mean)
+    _handle_hook(hook, global_mean)
 
 
 if __name__ == "__main__":

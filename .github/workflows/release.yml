@@ -22,6 +22,7 @@ jobs:
       - uses: actions/checkout@v6
         with:
           fetch-depth: 0
+          ref: main
 
       - name: Parse version
         id: ver
@@ -46,6 +47,9 @@ jobs:
           echo "RELEASE_TAG=$tag" >> "$GITHUB_ENV"
           echo "version=${tag#v}" >> $GITHUB_OUTPUT
 
+      - name: Test
+        run: python3 -m unittest test_pending
+
       - name: Bump version in yml
         run: |
           sed -i "s/^version: .*/version: ${{ steps.ver.outputs.version }}/" stashAutoRater.yml
@@ -59,7 +63,7 @@ jobs:
           git push origin HEAD:main
 
       - name: Create zip
-        run: python3 -c "import zipfile; z=zipfile.ZipFile('stashAutoRater.zip','w',zipfile.ZIP_DEFLATED); z.write('stashAutoRater.yml'); z.write('stashAutoRater.py'); z.close()"
+        run: python3 -c "import zipfile; z=zipfile.ZipFile('stashAutoRater.zip','w',zipfile.ZIP_DEFLATED); z.write('stashAutoRater.yml'); z.write('stashAutoRater.py'); z.write('pending.py'); z.close()"
 
       - name: Compute sha256
         id: sha
@@ -69,9 +73,8 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          NOTES="Release $RELEASE_TAG"
           gh release delete "$RELEASE_TAG" --yes 2>/dev/null || true
-          gh release create "$RELEASE_TAG" stashAutoRater.zip --title "$RELEASE_TAG" --notes "$NOTES"
+          gh release create "$RELEASE_TAG" stashAutoRater.zip --title "$RELEASE_TAG" --generate-notes
 
       - name: Update pages index
         env:

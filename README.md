@@ -20,3 +20,7 @@ Configure everything under Settings → Plugins → Stash Auto Rater. Start boos
 
 - Python 3
 - [stashapi](https://github.com/stashapp/stash-app-python-client) (included in the official Stash Docker image)
+
+## Delayed rating
+
+A change is only noted; rating runs once nothing has changed for **Delay (minutes)** (10 by default), and each performer, studio, group and gallery is rated once. **Rate Changed** runs it at once; **0** rates on every change, as before. A Stash restart keeps the noted changes until the next change or **Rate Changed**.
