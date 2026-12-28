@@ -1,6 +1,6 @@
 # Stash Auto Rater
 
-[![CodeQL](https://github.com/evolite/stashAutoRater/actions/workflows/github-code-scanning/codeql/badge.svg)](https://github.com/evolite/stashAutoRater/actions/workflows/github-code-scanning/codeql) [![Dependabot enabled](https://img.shields.io/badge/Dependabot-enabled-brightgreen?logo=dependabot)](https://github.com/evolite/stashAutoRater/blob/HEAD/.github/dependabot.yml) [![License](https://img.shields.io/github/license/evolite/stashAutoRater)](https://github.com/evolite/stashAutoRater/blob/main/LICENSE)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/evolite/stashAutoRater/badge)](https://scorecard.dev/viewer/?uri=github.com/evolite/stashAutoRater)
 
 Automatically rates performers, studios, groups, and galleries in Stash based on how you've rated their scenes and images. Each entity type can be enabled or disabled independently in plugin settings.
 
