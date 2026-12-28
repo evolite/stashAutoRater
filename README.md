@@ -1,6 +1,6 @@
 # Stash Auto Rater
 
-[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/evolite/stashAutoRater/badge)](https://scorecard.dev/viewer/?uri=github.com/evolite/stashAutoRater)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/evolite/stashAutoRater/badge)](https://scorecard.dev/viewer/?uri=github.com/evolite/stashAutoRater) [![Quality gate](https://sonar.slashdir.net/api/project_badges/measure?project=stashAutoRater&metric=alert_status&token=sqb_071524545e51ca44cb87d3a5f29951cee21e9bde)](https://sonar.slashdir.net/dashboard?id=stashAutoRater) [![Security rating](https://sonar.slashdir.net/api/project_badges/measure?project=stashAutoRater&metric=security_rating&token=sqb_071524545e51ca44cb87d3a5f29951cee21e9bde)](https://sonar.slashdir.net/dashboard?id=stashAutoRater)
 
 Automatically rates performers, studios, groups, and galleries in Stash based on how you've rated their scenes and images. Each entity type can be enabled or disabled independently in plugin settings.
 
