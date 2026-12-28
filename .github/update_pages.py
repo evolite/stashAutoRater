@@ -6,7 +6,7 @@ hash_   = os.environ['HASH']
 date    = os.environ['DATE']
 url     = os.environ['URL']
 
-path = "/tmp/pages/index.yml"
+path = "index.yml"  # run from inside the pages checkout
 with open(path) as f:
     content = f.read()
 

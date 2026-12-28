@@ -98,11 +98,11 @@ jobs:
         run: |
           git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git config --global user.name "github-actions[bot]"
-          git clone "https://surging9143:${CODEBERG_TOKEN}@codeberg.org/surging9143/pages.git" /tmp/pages
+          git clone "https://surging9143:${CODEBERG_TOKEN}@codeberg.org/surging9143/pages.git" "$RUNNER_TEMP/pages"
           export DATE=$(date +"%Y-%m-%d %H:%M:%S")
           export URL="https://github.com/evolite/stashAutoRater/releases/download/${TAG}/stashAutoRater.zip"
-          python3 .github/update_pages.py
-          cd /tmp/pages
+          cd "$RUNNER_TEMP/pages"
+          python3 "$GITHUB_WORKSPACE/.github/update_pages.py"
           git add index.yml
           git diff --staged --quiet || git commit -m "Update stashAutoRater to v${VERSION}"
           git push
