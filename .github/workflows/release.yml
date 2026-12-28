@@ -21,101 +21,17 @@ jobs:
       contents: write # push the version bump, tag and create the release
       id-token: write # sign the build provenance
       attestations: write # store it
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-          ref: main
-
-      - name: Parse version
-        id: ver
-        env:
-          BUMP: ${{ inputs.bump }}
-        run: |
-          # "Run workflow" raises the last version by the part chosen and tags it; a pushed tag is used as it is
-          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
-            last=$(git tag --list 'v*.*.*' --sort=-v:refname | head -1)
-            IFS=. read -r major minor patch <<< "${last:-v0.0.0}"
-            major=${major#v}
-            case "$BUMP" in
-              major) major=$((major + 1)); minor=0; patch=0 ;;
-              minor) minor=$((minor + 1)); patch=0 ;;
-              *) patch=$((patch + 1)) ;;
-            esac
-            tag="v$major.$minor.$patch"
-            awk -v head="## [${tag#v}]" 'index($0, head) == 1 { f = 1; next } f && /^## / { exit } f' RELEASE_NOTES.md > "$RUNNER_TEMP/notes.md"
-            grep -q '^### Highlights' "$RUNNER_TEMP/notes.md" || { echo "::error::RELEASE_NOTES.md needs a '## [${tag#v}]' section with '### Highlights'"; exit 1; }
-            git tag "$tag" && git push origin "$tag"
-          else
-            tag="$GITHUB_REF_NAME"
-          fi
-          echo "RELEASE_TAG=$tag" >> "$GITHUB_ENV"
-          echo "version=${tag#v}" >> $GITHUB_OUTPUT
-
-      - name: Test
-        run: python3 -m unittest test_pending
-
-      - name: Bump version in yml
-        run: |
-          sed -i "s/^version: .*/version: ${{ steps.ver.outputs.version }}/" stashAutoRater.yml
-
-      - name: Commit version bump
-        run: |
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git config user.name "github-actions[bot]"
-          git add stashAutoRater.yml
-          git diff --staged --quiet || git commit -m "Bump version to ${{ steps.ver.outputs.version }}"
-          git push origin HEAD:main
-
-      - name: Create zip
-        run: python3 -c "import zipfile; z=zipfile.ZipFile('stashAutoRater.zip','w',zipfile.ZIP_DEFLATED); z.write('stashAutoRater.yml'); z.write('stashAutoRater.py'); z.write('pending.py'); z.close()"
-
-      - name: Compute sha256
-        id: sha
-        run: echo "hash=$(sha256sum stashAutoRater.zip | cut -d' ' -f1)" >> $GITHUB_OUTPUT
-
-      # Signed proof that this zip was built here from this repo: gh attestation verify stashAutoRater.zip -R evolite/stashAutoRater
-      - name: Attest build provenance
-        id: attest
-        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
-        with:
-          subject-path: stashAutoRater.zip
-
-      - name: Create GitHub release
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          BUNDLE: ${{ steps.attest.outputs.bundle-path }}
-        run: |
-          cp "$BUNDLE" stashAutoRater.zip.intoto.jsonl
-          gh release delete "$RELEASE_TAG" --yes 2>/dev/null || true
-          gh release create "$RELEASE_TAG" stashAutoRater.zip stashAutoRater.zip.intoto.jsonl --title "$RELEASE_TAG" --notes-file "$RUNNER_TEMP/notes.md" --generate-notes
-
-      - name: Update GitHub plugin index
-        uses: evolite/stash-index/publish@1b1e6f26ccc80d3fb6f97dd8de5362395df5a00a
-        with:
-          key: ${{ secrets.STASH_INDEX_KEY }}
-
-      - name: Update Codeberg plugin index
-        id: codeberg
-        continue-on-error: true
-        env:
-          VERSION: ${{ steps.ver.outputs.version }}
-          HASH: ${{ steps.sha.outputs.hash }}
-          TAG: ${{ env.RELEASE_TAG }}
-          CODEBERG_TOKEN: ${{ secrets.CODEBERG_TOKEN }}
-        run: |
-          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git config --global user.name "github-actions[bot]"
-          git clone "https://surging9143:${CODEBERG_TOKEN}@codeberg.org/surging9143/pages.git" "$RUNNER_TEMP/pages"
-          export DATE=$(date +"%Y-%m-%d %H:%M:%S")
-          export URL="https://github.com/evolite/stashAutoRater/releases/download/${TAG}/stashAutoRater.zip"
-          cd "$RUNNER_TEMP/pages"
-          python3 "$GITHUB_WORKSPACE/.github/update_pages.py"
-          git add index.yml
-          git diff --staged --quiet || git commit -m "Update stashAutoRater to v${VERSION}"
-          git push
-
-      - name: Note a skipped Codeberg update
-        if: ${{ steps.codeberg.outcome == 'failure' }}
-        run: echo "::warning::The release is out, but the Codeberg index was not updated."
+    uses: evolite/stash-index/.github/workflows/plugin-release.yml@2dfb1ff46a89555a149eda00c1ba553182d5c983 # main
+    with:
+      id: "stashAutoRater"
+      name: "Stash Auto Rater"
+      description: "Sets performer, studio, group, and gallery ratings to the Bayesian average of their rated scenes and images"
+      bump: ${{ inputs.bump }}
+      check: |
+        python3 -m unittest test_pending
+        python3 -m py_compile stashAutoRater.py pending.py
+      version_files: "stashAutoRater.yml"
+      zip_files: "stashAutoRater.yml stashAutoRater.py pending.py"
+    secrets:
+      codeberg_token: ${{ secrets.CODEBERG_TOKEN }}
+      index_key: ${{ secrets.STASH_INDEX_KEY }}
